@@ -73,7 +73,8 @@ type Stack struct {
 	localV6 netip.Addr
 
 	// device is the interface name to pin sockets to. It is derived, not taken
-	// verbatim from Options.Interface, because that may hold an address.
+	// verbatim from Options.Interface, because that may hold an address. It
+	// stays empty for a loopback interface; see pinDevice.
 	device string
 	// pinned is set when a literal source address was given, which fixes the
 	// address family too.
@@ -260,7 +261,7 @@ func (s *Stack) resolveBinding(spec string) error {
 		if !v4.IsValid() && !v6.IsValid() {
 			return fmt.Errorf("interface %q has no usable global address", spec)
 		}
-		s.device, s.localV4, s.localV6 = spec, v4, v6
+		s.device, s.localV4, s.localV6 = pinDevice(spec), v4, v6
 		return nil
 	}
 
@@ -273,7 +274,7 @@ func (s *Stack) resolveBinding(spec string) error {
 
 	// Pinning a specific address also pins the family: asking for a v4 source
 	// and then running v6 checks over some other address would be a lie.
-	s.device = owner
+	s.device = pinDevice(owner)
 	if addr.Is4() {
 		s.localV4, s.pinned = addr, V4
 	} else {
@@ -288,8 +289,24 @@ func (s *Stack) resolveBinding(spec string) error {
 func (s *Stack) PinnedFamily() (Family, bool) { return s.pinned, s.hasPin }
 
 // BindDevice returns the interface name sockets should be pinned to, which is
-// resolved from an address when one was supplied.
+// resolved from an address when one was supplied. It is empty when only the
+// source address is pinned.
 func (s *Stack) BindDevice() string { return s.device }
+
+// pinDevice returns the interface name sockets may be pinned to, or "" when
+// the source address alone has to do.
+//
+// Routed addresses are often parked on a loopback interface: anycast and BYOIP
+// prefixes announced over BGP, or spare addresses kept off the uplink. Their
+// traffic leaves through whichever link the routing table picks. A socket
+// pinned to the loopback device never gets that far, because the kernel keeps
+// its packets on the host, so every check would time out.
+func pinDevice(name string) string {
+	if iface, err := net.InterfaceByName(name); err == nil && iface.Flags&net.FlagLoopback != 0 {
+		return ""
+	}
+	return name
+}
 
 // interfaceOwning finds the interface that holds an address.
 func interfaceOwning(addr netip.Addr) (string, bool) {
