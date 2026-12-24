@@ -68,6 +68,22 @@ func TestSummarizeEmpty(t *testing.T) {
 	}
 }
 
+func TestTraceField(t *testing.T) {
+	doc := "h=chatgpt.com\nip=203.0.113.7\ncolo=YYZ\nloc=US\ntls=TLSv1.3\n"
+	cases := []struct{ doc, key, want string }{
+		{doc, "loc", "US"}, // the client's country, not the PoP's
+		{doc, "colo", "YYZ"},
+		{doc, "missing", ""},
+		{"<html>challenge</html>", "loc", ""},
+		{"", "loc", ""},
+	}
+	for _, c := range cases {
+		if got := traceField(c.doc, c.key); got != c.want {
+			t.Errorf("traceField(%q, %q) = %q, want %q", c.doc, c.key, got, c.want)
+		}
+	}
+}
+
 func TestParseGGCCluster(t *testing.T) {
 	cases := []struct{ in, want string }{
 		{"192.0.2.0/24 => fra16s52", "FRA"},

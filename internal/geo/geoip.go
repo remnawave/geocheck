@@ -133,14 +133,19 @@ func cloudflareTrace() Check {
 			if err != nil {
 				return "", err
 			}
-			for _, line := range strings.Split(resp.Text(), "\n") {
-				if k, v, ok := strings.Cut(line, "="); ok && k == "loc" {
-					return v, nil
-				}
-			}
-			return "", nil
+			return traceField(resp.Text(), "loc"), nil
 		},
 	}
+}
+
+// traceField returns one value from a /cdn-cgi/trace document, or "".
+func traceField(doc, key string) string {
+	for _, line := range strings.Split(doc, "\n") {
+		if k, v, ok := strings.Cut(line, "="); ok && k == key {
+			return v
+		}
+	}
+	return ""
 }
 
 // ipLocationCom posts the address to the site's own form endpoint.
