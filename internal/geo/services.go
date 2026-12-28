@@ -207,21 +207,21 @@ func twitch() Check {
 	}
 }
 
+// chatGPT reads the visitor country from the trace document on ChatGPT's own
+// host. The Statsig bootstrap at ab.chatgpt.com is not usable for this: its
+// derived_fields.country follows the Cloudflare PoP that took the request, not
+// the client, and the reply has outgrown the body limit.
 func chatGPT() Check {
 	return Check{
 		ID: "chatgpt", Name: "ChatGPT", Group: GroupServices, Kind: KindCountry,
 		Run: func(ctx context.Context, env *Env, f netx.Family) (string, error) {
 			resp, err := env.Stack.Do(ctx, f, netx.Request{
-				Method: http.MethodPost,
-				URL:    "https://ab.chatgpt.com/v1/initialize",
-				Headers: map[string]string{
-					"Statsig-Api-Key": "client-zUdXdSTygXJdzoE0sWTkP8GKTVsUMF2IRM7ShVO2JAG",
-				},
+				URL: "https://chatgpt.com/cdn-cgi/trace",
 			})
 			if err != nil {
 				return "", err
 			}
-			return jsonx.String(resp.Body, "derived_fields.country"), nil
+			return traceField(resp.Text(), "loc"), nil
 		},
 	}
 }
