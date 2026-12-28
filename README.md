@@ -185,8 +185,10 @@ docker run --rm -it --network host remnawave/geocheck:ing -i 203.0.113.10
 `-i` accepts an interface name **or** any address assigned to the host, so you
 can compare what two uplinks, two tunnels, or two of a server's many addresses
 actually see. It pins the source of every socket – HTTP checks, DNS and ICMP
-probes alike. This needs `--network host`: without it the container cannot see
-the host's addresses at all.
+probes alike. An address kept on a loopback interface, as anycast and BYOIP
+setups do, pins the source address only and leaves the uplink to the routing
+table. This needs `--network host`: without it the container cannot see the
+host's addresses at all.
 
 </details>
 
