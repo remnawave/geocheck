@@ -22,7 +22,6 @@ func Checks() []Check {
 		claude(),
 		tiktok(),
 		gemini(),
-		notebookLM(),
 	}
 }
 
@@ -458,67 +457,6 @@ func gemini() Check {
 				return Result{State: StateError, Detail: "request failed", Err: err}
 			}
 			return classifyGemini(resp.Status, resp.Text())
-		},
-	}
-}
-
-// classifyNotebookLM reads the answer out of where the request was sent rather
-// than out of a page. NotebookLM states the reason in the redirect itself —
-// `?location=unsupported` — which is a far better signal than anything its
-// sibling Gemini offers, and the reason this check needs no country list.
-//
-// A served region is redirected to a Google sign-in instead, because the
-// product needs an account. That is not a failure: reaching the sign-in is the
-// evidence that the region is served.
-func classifyNotebookLM(status int, finalURL, body string) Result {
-	if isChallenge(status, strings.ToLower(body)) {
-		return Result{
-			State:  StateError,
-			Detail: "Cloudflare challenged the request, so availability was never tested",
-		}
-	}
-
-	if strings.Contains(finalURL, "location=unsupported") {
-		return Result{State: StateBlocked, Detail: "not offered in this country"}
-	}
-
-	u, err := url.Parse(finalURL)
-	if err != nil || finalURL == "" {
-		return Result{State: StateError, Detail: "no destination to judge"}
-	}
-	switch {
-	case u.Host == "accounts.google.com",
-		strings.HasSuffix(u.Host, ".google.com") && strings.Contains(u.Path, "/login"):
-		return Result{State: StateAvailable, Detail: "sign-in required"}
-	}
-
-	if status >= 200 && status < 400 {
-		// Somewhere unexpected, but not the refusal. Better to say the
-		// destination was unrecognised than to read it as either verdict.
-		return Result{
-			State:  StateError,
-			Detail: "unexpected destination " + u.Host,
-		}
-	}
-	return Result{State: StateError, Detail: "unexpected HTTP " + itoa(status)}
-}
-
-func notebookLM() Check {
-	return Check{
-		ID: "notebooklm_access", Name: "NotebookLM",
-		Run: func(ctx context.Context, env Env) Result {
-			resp, err := env.Stack.Do(ctx, env.Family, netx.Request{
-				URL:       "https://notebooklm.google.com/",
-				UserAgent: browserUA,
-				Headers: map[string]string{
-					"Accept":          "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
-					"Accept-Language": "en-US,en;q=0.9",
-				},
-			})
-			if err != nil {
-				return Result{State: StateError, Detail: "request failed", Err: err}
-			}
-			return classifyNotebookLM(resp.Status, resp.FinalURL, resp.Text())
 		},
 	}
 }
